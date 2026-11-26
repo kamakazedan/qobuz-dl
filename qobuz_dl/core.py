@@ -229,6 +229,19 @@ class QobuzDL:
         # No --delay pause here: the downloader already sleeps after every track,
         # including the last one of an album, so a second pause would double it.
 
+    def _other_section(self, artist_id):
+        """IDs of the releases Qobuz lists under "Other" on the artist's page. If
+        Qobuz won't say, the download goes ahead without this check."""
+        try:
+            return set(self.client.get_artist_release_ids(artist_id, "other"))
+        except (requests.RequestException, ValueError, AttributeError, TypeError) as e:
+            logger.warning(
+                f"{YELLOW}[!] Couldn't check which releases Qobuz lists under "
+                f"\"Other\" ({e}); only releases credited to other artists are "
+                f"skipped.{OFF}"
+            )
+            return set()
+
     def handle_url(self, url):
         """
         Parses raw Qobuz URLs, resolving their type (Playlist, Artist, Album, Track) 
@@ -285,22 +298,34 @@ class QobuzDL:
             # --- SKIP OTHER ARTISTS ---
             # An artist's page also lists releases they only appear on: other
             # artists' albums, remixes and collaborations credited to someone else.
-            # Dropping them here means they're never downloaded or added to the
-            # database.
+            # And Qobuz files different artists who share a name under one artist
+            # ID, so their releases look like this artist's own; the web player
+            # still tells them apart by listing them under "Other". Dropping both
+            # here means they're never downloaded or added to the database.
             if artist_page and getattr(self.settings, "skip_other_artists", False):
-                skipped = 0
+                in_other = self._other_section(item_id)
+                by_others = from_other = 0
                 for chunk in content:
                     albums = chunk.get(type_dict["iterable_key"]) or {}
-                    batch = albums.get("items", [])
-                    albums["items"] = [
-                        item for item in batch
-                        if is_main_artist(item, item_id, content_name)
-                    ]
-                    skipped += len(batch) - len(albums["items"])
-                if skipped:
+                    kept = []
+                    for item in albums.get("items", []):
+                        if not is_main_artist(item, item_id, content_name):
+                            by_others += 1
+                        elif str(item.get("id")) in in_other:
+                            from_other += 1
+                        else:
+                            kept.append(item)
+                    albums["items"] = kept
+                if by_others:
                     logger.info(
-                        f"{YELLOW}[*] Skipped {skipped} release(s) by other "
+                        f"{YELLOW}[*] Skipped {by_others} release(s) by other "
                         f"artists{OFF}"
+                    )
+                if from_other:
+                    logger.info(
+                        f"{YELLOW}[*] Skipped {from_other} release(s) Qobuz lists "
+                        f"under \"Other\" (usually another artist with the same "
+                        f"name){OFF}"
                     )
 
             # --- LABEL INTERSECTION PRE-FILTER ---

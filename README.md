@@ -167,7 +167,9 @@ disable_smart_truncation = false
 legacy_charmap = false
 
 # Set to 'true' to skip releases by other artists (collaborations, remixes and
-# appearances) when downloading an artist; they aren't added to the database either
+# appearances) when downloading an artist, and the releases Qobuz lists under
+# "Other" on the artist's page (usually a different artist with the same name);
+# they aren't added to the database either
 skip_other_artists = false
 
 # Set to 'true' to stop artist downloads creating a folder named after the artist;

@@ -619,9 +619,40 @@ class Client:
             track["raw_key"] = self._unwrap_track_key(track["key"])
         return track
 
-    def get_artist_meta(self, id): 
+    def get_artist_meta(self, id):
         """Fetches full metadata and discography for an artist."""
         return self.multi_meta("artist/get", "albums_count", id, None)
+
+    def get_artist_release_ids(self, artist_id, release_types):
+        """
+        Lists the releases Qobuz files under the given sections of an artist's
+        page, as the web player shows them.
+
+        Args:
+            artist_id (str | int): The artist's Qobuz ID.
+            release_types (str): Sections, comma-separated: "album", "epSingle",
+                "live", "compilation", "other", "download" or "composer". "other"
+                is the page's "Other" section, which mostly holds releases by
+                different artists who share the name.
+
+        Returns:
+            dict: {release ID (str): its section}.
+        """
+        found, offset = {}, 0
+        for _ in range(100):  # 100 pages of 100: far more than any artist has
+            j = self.api_call("artist/getReleasesGrid", artist_id=artist_id,
+                              release_type=release_types, offset=offset, limit=100)
+            if not isinstance(j, dict) or "items" not in j:
+                # Say so rather than quietly finding nothing
+                raise ValueError("unexpected reply from artist/getReleasesGrid")
+            items = j["items"] or []
+            for item in items:
+                if item.get("id") is not None:
+                    found[str(item["id"])] = item.get("release_type")
+            if not items or not j.get("has_more"):
+                break
+            offset += len(items)
+        return found
         
     def get_plist_meta(self, id): 
         """Fetches full metadata and tracklist for a playlist."""

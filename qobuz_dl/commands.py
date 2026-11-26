@@ -409,7 +409,9 @@ def add_common_arg(custom_parser, default_folder, default_quality):
         "--skip-other-artists",
         action="store_true",
         help="""When downloading an artist, skip releases whose main artist is
-        someone else (collaborations, remixes and appearances listed on their page).""",
+        someone else (collaborations, remixes and appearances listed on their page),
+        and those Qobuz lists under "Other" on the artist's page (usually a
+        different artist with the same name).""",
     )
     custom_parser.add_argument(
         "--no-artist-folder",

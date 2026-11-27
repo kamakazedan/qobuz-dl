@@ -324,6 +324,19 @@ class Client:
             params["request_sig"] = self._modern_sig(
                 epoint, params, kwargs.get("sec", self.sec)
             )
+        elif epoint == "artist/getReleasesGrid":
+            # Signed, as the web player and other clients send it: just these
+            # parameters (the app ID and user token go in the session headers)
+            params = {
+                "artist_id": kwargs["artist_id"],
+                "release_type": kwargs["release_type"],
+                "limit": kwargs.get("limit", 100),
+                "offset": kwargs.get("offset", 0),
+            }
+            params["request_ts"] = int(time.time())
+            params["request_sig"] = self._modern_sig(
+                epoint, params, kwargs.get("sec", self.sec)
+            )
         elif epoint == "favorite/getUserFavorites":
             unix = int(time.time())
             r_sig = "favoritegetUserFavorites" + str(unix) + kwargs.get("sec", self.sec)

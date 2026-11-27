@@ -42,6 +42,17 @@ def _align_text(text, width):
     return text.ljust(width)
 # ----------------------------------
 
+
+def _release_label(release):
+    """'Title (Version) [2026]', much as the release's folder is named."""
+    title = release.get("title") or str(release.get("id"))
+    version = release.get("version")
+    if version and version.lower() not in title.lower():
+        title = f"{title} ({version})"
+    year = (release.get("release_date_original") or "")[:4]
+    return f"{title} [{year}]" if year else title
+
+
 WEB_URL = "https://play.qobuz.com/"
 ARTISTS_SELECTOR = "td.chartlist-artist > a"
 TITLE_SELECTOR = "td.chartlist-name > a"
@@ -230,8 +241,8 @@ class QobuzDL:
         # including the last one of an album, so a second pause would double it.
 
     def _other_section(self, artist_id):
-        """IDs of the releases Qobuz lists under "Other" on the artist's page. If
-        Qobuz won't say, the download goes ahead without this check."""
+        """IDs of the releases Qobuz lists under "Other" on the artist's page, or
+        None if Qobuz won't say (the download then goes ahead without this check)."""
         try:
             return set(self.client.get_artist_release_ids(artist_id, "other"))
         except (requests.RequestException, ValueError, AttributeError, TypeError) as e:
@@ -240,7 +251,7 @@ class QobuzDL:
                 f"\"Other\" ({e}); only releases credited to other artists are "
                 f"skipped.{OFF}"
             )
-            return set()
+            return None
 
     def handle_url(self, url):
         """
@@ -304,15 +315,15 @@ class QobuzDL:
             # here means they're never downloaded or added to the database.
             if artist_page and getattr(self.settings, "skip_other_artists", False):
                 in_other = self._other_section(item_id)
-                by_others = from_other = 0
+                by_others, from_other = 0, []
                 for chunk in content:
                     albums = chunk.get(type_dict["iterable_key"]) or {}
                     kept = []
                     for item in albums.get("items", []):
                         if not is_main_artist(item, item_id, content_name):
                             by_others += 1
-                        elif str(item.get("id")) in in_other:
-                            from_other += 1
+                        elif in_other and str(item.get("id")) in in_other:
+                            from_other.append(item)
                         else:
                             kept.append(item)
                     albums["items"] = kept
@@ -321,11 +332,20 @@ class QobuzDL:
                         f"{YELLOW}[*] Skipped {by_others} release(s) by other "
                         f"artists{OFF}"
                     )
+                # Said either way, so the log shows the check ran (None: Qobuz
+                # wouldn't say, and the warning above already says so)
                 if from_other:
                     logger.info(
-                        f"{YELLOW}[*] Skipped {from_other} release(s) Qobuz lists "
-                        f"under \"Other\" (usually another artist with the same "
-                        f"name){OFF}"
+                        f"{YELLOW}[*] Skipped {len(from_other)} release(s) Qobuz "
+                        f"lists under \"Other\" (usually another artist with the "
+                        f"same name):{OFF}"
+                    )
+                    for item in from_other:
+                        logger.info(f"    - {_release_label(item)}")
+                elif in_other is not None:
+                    logger.info(
+                        f"{YELLOW}[*] Checked what Qobuz lists under \"Other\" "
+                        f"({len(in_other)} release(s)): nothing more to skip{OFF}"
                     )
 
             # --- LABEL INTERSECTION PRE-FILTER ---
